@@ -31,7 +31,11 @@ background_img = pygame.image.load("assets/background.png").convert()
 background_img = pygame.transform.scale(background_img, (WIDTH, HEIGHT))
 
 bullet_img = pygame.image.load("assets/laser.png").convert_alpha()
-bullet_img = pygame.transform.scale(bullet_img, (15, 30))
+bullet_img = pygame.transform.scale(bullet_img, (55, 30))
+
+enemy_bullet_img = pygame.image.load("assets/laser.png").convert_alpha()
+enemy_bullet_img = pygame.transform.scale(enemy_bullet_img, (15, 30)) 
+enemy_bullet_img = pygame.transform.flip(enemy_bullet_img, False, True)
 
 player_img = pygame.image.load("assets/player.png").convert_alpha()
 player_img = pygame.transform.scale(player_img, (60, 60))
@@ -42,6 +46,9 @@ vader_img = pygame.transform.scale(vader_img, (120, 120))
 enemy_img = pygame.image.load("assets/stormtrooper.png").convert_alpha()
 enemy_img = pygame.transform.scale(enemy_img, (40, 40))
 
+bacta_img = pygame.image.load("assets/bacta.png").convert_alpha()
+bacta_img = pygame.transform.scale(bacta_img, (60, 60)) 
+
 # CONFIGURAÇÕES DO JOGADOR
 player = pygame.Rect(400, 500, 50, 50)
 player_speed = 6
@@ -50,17 +57,38 @@ player_life = PLAYER_MAX_LIFE
 
 # CONFIGURAÇÕES DO BOSS (VADER)
 vader_rect = pygame.Rect(350, 50, 100, 100)
-VADER_MAX_LIFE = 20
+VADER_MAX_LIFE = 5
 vader_life = VADER_MAX_LIFE
 vader_active = False
 vader_direction = 1
 
 # LISTAS E CONTROLE
 bullets = []
+enemy_bullets = [] 
 enemies = []
 bactas = []
 score = 0
 start_time = 0
+
+# FUNÇÃO PARA REINICIAR O JOGO
+def reset_game():
+    global player_life, vader_life, vader_active, score, start_time
+    global bullets, enemy_bullets, enemies, bactas, player
+    
+    player_life = PLAYER_MAX_LIFE
+    vader_life = VADER_MAX_LIFE
+    vader_active = False
+    score = 0
+    start_time = time.time()
+    
+    bullets.clear()
+    enemy_bullets.clear()
+    enemies.clear()
+    bactas.clear()
+    
+    # Reposiciona o jogador no centro inferior
+    player.x = 400
+    player.y = 500
 
 # FUNÇÕES DE INTERFACE
 def draw_health_bar(surface, x, y, current_life, max_life, width, height, color_foreground):
@@ -77,6 +105,7 @@ def draw_hud():
 
 def draw_menu():
     screen.blit(background_img, (0, 0))
+    mouse_pos = pygame.mouse.get_pos()
     
     titulo = font_grande.render("A INVASÃO DO IMPÉRIO", True, (255, 255, 0))
     screen.blit(titulo, (WIDTH//2 - titulo.get_width()//2, 100))
@@ -86,35 +115,72 @@ def draw_menu():
     btn_normal = pygame.Rect(WIDTH//2 - 40, 350, 80, 40)
     btn_dificil = pygame.Rect(WIDTH//2 + 70, 350, 80, 40)
 
-    pygame.draw.rect(screen, (0, 200, 0), btn_iniciar)
-    pygame.draw.rect(screen, (0, 0, 255) if dificuldade_atual == FACIL else (100, 100, 100), btn_facil)
-    pygame.draw.rect(screen, (0, 0, 255) if dificuldade_atual == NORMAL else (100, 100, 100), btn_normal)
-    pygame.draw.rect(screen, (0, 0, 255) if dificuldade_atual == DIFICIL else (100, 100, 100), btn_dificil)
+    if btn_iniciar.collidepoint(mouse_pos):
+        cor_iniciar = (0, 240, 80)
+    else:
+        cor_iniciar = (0, 180, 50)
+    pygame.draw.rect(screen, cor_iniciar, btn_iniciar, border_radius=8)
+    pygame.draw.rect(screen, (255, 255, 255), btn_iniciar, width=1, border_radius=8)
 
-    screen.blit(font.render("INICIAR", True, (255, 255, 255)), (btn_iniciar.x + 55, btn_iniciar.y + 15))
-    screen.blit(font.render("Fácil", True, (255, 255, 255)), (btn_facil.x + 15, btn_facil.y + 10))
-    screen.blit(font.render("Normal", True, (255, 255, 255)), (btn_normal.x + 5, btn_normal.y + 10))
-    screen.blit(font.render("Difícil", True, (255, 255, 255)), (btn_dificil.x + 10, btn_dificil.y + 10))
+    botoes_dif = [(btn_facil, FACIL, "Fácil"), (btn_normal, NORMAL, "Normal"), (btn_dificil, DIFICIL, "Difícil")]
+    for btn, dif_tipo, texto_dif in botoes_dif:
+        if btn.collidepoint(mouse_pos):
+            cor_fundo = (60, 60, 70)
+        else:
+            cor_fundo = (40, 40, 45)
+            
+        pygame.draw.rect(screen, cor_fundo, btn, border_radius=5)
+        
+        if dificuldade_atual == dif_tipo:
+            pygame.draw.rect(screen, (0, 150, 255), btn, width=3, border_radius=5)
+        else:
+            pygame.draw.rect(screen, (130, 130, 130), btn, width=1, border_radius=5)
+
+    txt_iniciar = font.render("INICIAR", True, (255, 255, 255))
+    screen.blit(txt_iniciar, (btn_iniciar.centerx - txt_iniciar.get_width()//2, btn_iniciar.centery - txt_iniciar.get_height()//2))
+
+    txt_facil = font.render("Fácil", True, (255, 255, 255))
+    screen.blit(txt_facil, (btn_facil.centerx - txt_facil.get_width()//2, btn_facil.centery - txt_facil.get_height()//2))
+
+    txt_normal = font.render("Normal", True, (255, 255, 255))
+    screen.blit(txt_normal, (btn_normal.centerx - txt_normal.get_width()//2, btn_normal.centery - txt_normal.get_height()//2))
+
+    txt_dificil = font.render("Difícil", True, (255, 255, 255))
+    screen.blit(txt_dificil, (btn_dificil.centerx - txt_dificil.get_width()//2, btn_dificil.centery - txt_dificil.get_height()//2))
 
     return btn_iniciar, btn_facil, btn_normal, btn_dificil
 
 def draw_game_over_screen():
-    # Desenha um fundo semi-transparente escuro por cima do jogo que ficou congelado
     overlay = pygame.Surface((WIDTH, HEIGHT))
     overlay.set_alpha(150)
     overlay.fill((0, 0, 0))
     screen.blit(overlay, (0, 0))
 
-    # Define a cor do texto baseado no resultado
+    mouse_pos = pygame.mouse.get_pos()
+
     cor_texto = (0, 255, 0) if resultado_final == "Victory!" else (255, 0, 0)
-    
-    # Renderiza o texto principal
     texto_fim = font_grande.render(resultado_final, True, cor_texto)
-    screen.blit(texto_fim, (WIDTH//2 - texto_fim.get_width()//2, HEIGHT//2 - 50))
+    screen.blit(texto_fim, (WIDTH//2 - texto_fim.get_width()//2, HEIGHT//2 - 100))
     
-    # Subtexto para fechar
-    sub_texto = font.render("Pressione fechar para sair do jogo", True, (255, 255, 255))
-    screen.blit(sub_texto, (WIDTH//2 - sub_texto.get_width()//2, HEIGHT//2 + 30))
+    # Criando o retângulo do botão de RESTART
+    btn_restart = pygame.Rect(WIDTH//2 - 100, HEIGHT//2, 200, 50)
+    
+    # Efeito Hover no botão de Restart
+    if btn_restart.collidepoint(mouse_pos):
+        cor_btn = (0, 150, 255)
+    else:
+        cor_btn = (0, 100, 200)
+        
+    pygame.draw.rect(screen, cor_btn, btn_restart, border_radius=8)
+    pygame.draw.rect(screen, (255, 255, 255), btn_restart, width=1, border_radius=8)
+    
+    txt_restart = font.render("REINICIAR", True, (255, 255, 255))
+    screen.blit(txt_restart, (btn_restart.centerx - txt_restart.get_width()//2, btn_restart.centery - txt_restart.get_height()//2))
+    
+    sub_texto = font.render("Pressione fechar para sair do jogo", True, (150, 150, 150))
+    screen.blit(sub_texto, (WIDTH//2 - sub_texto.get_width()//2, HEIGHT//2 + 80))
+
+    return btn_restart
 
 # LOOP PRINCIPAL
 running = True
@@ -163,8 +229,11 @@ while running:
                 vader_direction *= -1
             screen.blit(vader_img, (vader_rect.x, vader_rect.y))
             vader_label = font.render("DARTH VADER", True, (255, 0, 0))
-            screen.blit(vader_label, (WIDTH//2 - 60, 10))
-            draw_health_bar(screen, WIDTH//2 - 150, 35, vader_life, VADER_MAX_LIFE, 300, 20, (255, 0, 0))
+            screen.blit(vader_label, (vader_rect.centerx - vader_label.get_width()//2, vader_rect.y - 35))
+            draw_health_bar(screen, vader_rect.x, vader_rect.y - 15, vader_life, VADER_MAX_LIFE, 120, 10, (255, 0, 0))
+
+            if random.randint(1, 40) == 1:
+                enemy_bullets.append(pygame.Rect(vader_rect.centerx - 7, vader_rect.bottom, 15, 30))
 
         # SPAWN E MOVIMENTO DE INIMIGOS
         spawn_rate = 40 // dificuldade_atual
@@ -174,13 +243,17 @@ while running:
         velocidade_inimigo = 2 + (dificuldade_atual * 1.5)
         for enemy in enemies[:]:
             enemy.y += velocidade_inimigo
+            
+            if random.randint(1, 100) == 1:
+                enemy_bullets.append(pygame.Rect(enemy.centerx - 7, enemy.bottom, 15, 30))
+
             if enemy.colliderect(player):
                 player_life -= 1
                 enemies.remove(enemy)
             elif enemy.top > HEIGHT:
                 enemies.remove(enemy)
 
-        # MOVIMENTO TIROS E COLISÕES
+        # MOVIMENTO TIROS JOGADOR E COLISÕES
         for bullet in bullets[:]:
             bullet.y -= 10
             if bullet.bottom < 0:
@@ -200,8 +273,17 @@ while running:
                         enemies.remove(enemy)
                         bullets.remove(bullet)
                         if random.random() < 0.2:
-                            bactas.append(pygame.Rect(enemy.x, enemy.y, 20, 20))
+                            bactas.append(pygame.Rect(enemy.x, enemy.y, 60, 60))
                         break
+
+        # MOVIMENTO TIROS DOS INIMIGOS E COLISÃO COM PLAYER
+        for e_bullet in enemy_bullets[:]:
+            e_bullet.y += 7 
+            if e_bullet.top > HEIGHT:
+                enemy_bullets.remove(e_bullet)
+            elif e_bullet.colliderect(player):
+                player_life -= 1 
+                enemy_bullets.remove(e_bullet)
 
         # ITEM DE CURA
         for b in bactas[:]:
@@ -214,14 +296,15 @@ while running:
 
         # DESENHOS JOGANDO
         for bullet in bullets: screen.blit(bullet_img, (bullet.x, bullet.y))
+        for e_bullet in enemy_bullets: screen.blit(enemy_bullet_img, (e_bullet.x, e_bullet.y)) 
         for enemy in enemies: screen.blit(enemy_img, (enemy.x, enemy.y))
-        for b in bactas: pygame.draw.rect(screen, (0, 200, 255), b)
+        for b in bactas: screen.blit(bacta_img, (b.x, b.y))
 
         screen.blit(player_img, (player.x, player.y))
         draw_health_bar(screen, player.x, player.y - 15, player_life, PLAYER_MAX_LIFE, 60, 8, (0, 255, 0))
         draw_hud()
 
-        # CONDIÇÕES DE FIM DE JOGO (Em vez de fechar, mudam para o estado GAME_OVER)
+        # CONDIÇÕES DE FIM DE JOGO
         if vader_life <= 0:
             resultado_final = "Victory!"
             estado_atual = GAME_OVER
@@ -231,12 +314,15 @@ while running:
             estado_atual = GAME_OVER
 
     elif estado_atual == GAME_OVER:
-        # Mantém o cenário do jogo desenhado por baixo e joga a tela de fim por cima
-        draw_game_over_screen()
+        rect_restart = draw_game_over_screen()
         
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+            if event.type == pygame.MOUSEBUTTONDOWN:
+                if rect_restart.collidepoint(event.pos):
+                    reset_game()         
+                    estado_atual = JOGANDO 
 
     pygame.display.update()
 
